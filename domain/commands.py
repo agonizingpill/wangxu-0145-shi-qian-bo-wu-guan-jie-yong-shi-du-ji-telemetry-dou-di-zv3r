@@ -1,5 +1,5 @@
 """CLI and HTTP command table for 湿签 · 博物馆借用湿度计遥测兜底."""
-from domain import cabinets, loggers, loans, schemas, rosters
+from domain import cabinets, calibration, loggers, loans, schemas, rosters
 
 ALL = ("viewer", "operator", "admin")
 TEAM = ("operator", "admin")
@@ -31,6 +31,12 @@ OPERATIONS = {
     'history-rh-roster': (rosters.history, TEAM),
     'withdraw-rh-roster': (rosters.withdraw, ADMIN),
     'list-rh-roster': (rosters.available, ALL),
+    'calibration-certificate': (calibration.issue_certificate, TEAM),
+    'inspect-calibration-certificate': (calibration.inspect_certificate, ALL),
+    'list-calibration-certificate': (calibration.list_certificates, ALL),
+    'chamber-reading': (calibration.register_reading, TEAM),
+    'inspect-chamber-reading': (calibration.inspect_reading, ALL),
+    'list-chamber-reading': (calibration.list_readings, ALL),
 }
 
 # Reads and policy-sensitive outcomes observe the newest upstream versions.
@@ -58,6 +64,10 @@ NO_REPLAY = frozenset({
     'history-rh-roster',
     'withdraw-rh-roster',
     'list-rh-roster',
+    'inspect-calibration-certificate',
+    'list-calibration-certificate',
+    'inspect-chamber-reading',
+    'list-chamber-reading',
 })
 
 

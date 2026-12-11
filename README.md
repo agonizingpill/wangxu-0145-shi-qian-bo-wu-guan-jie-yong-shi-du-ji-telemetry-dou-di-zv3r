@@ -11,6 +11,8 @@
 | 湿度计跨柜借用单 | `logger-loan` | caretaker, start, stop, active | first_at, last_at, loan_state |
 | 在线特征契约 | `rh-contract` | request_version, expiry_minutes, quorum | source_protocol, value_origin |
 | 馆方保守读数值班配置 | `rh-roster` | reviewer, alternate_rh, max_disagreement_bp | conservative_rh, route |
+| 两箱比对校准证 | `calibration-certificate` | loggers, effective_at, anchor_point, dry/wet_reading, dry/wet_standard | correction_ppm, dry/wet_relative |
+| 标准箱登记读数 | `chamber-reading` | ref, box, loggers, observed_at, indication | certificate_no, correction_ppm, corrected_percent |
 
 首次启动需要 Python 3.11.2，无需安装依赖。数据库默认写到 `data/service.sqlite3`。
 
@@ -40,3 +42,13 @@ python3 -m app call read-cabinet-humidity --body '{"roster": "preservation-jade"
 ```
 
 确认数据的在线传播时，查询 `inspect-rh` 可读取持久化回执。
+
+## 两箱比对校准证
+
+校表员对在借记录器做干箱、湿箱两箱比对并签校准证。湿度在库内以 ppm 整数保存（1% = 10000ppm），接口同时收 ppm 整数或最多四位小数的百分比文本；整表共用一个修正量，对准端修正后与箱子定值吻合，另一端偏差不超过 0.020 个百分点（默认 `tolerance_ppm=200`）。按设备号或证号可回查两端三位小数原始示值，以及修正后各端比箱子的高低。
+
+```sh
+python3 -m app call calibration-certificate --body '{"loggers":"logger-09","effective_at":"2026-12-11T08:00:00+08:00","anchor_point":"dry","dry_box":"box-dry","wet_box":"box-wet","dry_reading":"45.004","wet_reading":"57.004","dry_standard":"45.014","wet_standard":"56.994"}'
+```
+
+`chamber-reading` 登记标准箱读数（每箱最多 32 笔），按测量时刻套用当时已生效的校准证；出厂校准是一张修正量为 0 的 `<loggers>-CAL-0000` 证，晚到的生效前读数仍用它。回执可核对每笔实际使用的修正量与修正后湿度。并发提交同一张证或断线后用同一 `Idempotency-Key` 重试都不新增证号。

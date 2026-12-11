@@ -3,11 +3,16 @@ from contextlib import contextmanager
 import os
 from pathlib import Path
 import sqlite3
+import threading
 
 from runtime.errors import BusinessError
 
 BASE = Path(__file__).resolve().parents[1]
 DOMAIN = BASE / "domain"
+
+# 高频只读查询复用每线程、每库的连接，避免每个请求都重新打开 SQLite 文件、
+# 重放 PRAGMA 与迁移检查。写事务仍使用一次性连接，保证锁与提交边界清晰。
+_READ_CONNECTIONS = threading.local()
 
 
 def location():
@@ -71,8 +76,32 @@ def connect(path=None):
     return conn
 
 
+def _read_connection(path):
+    """返回当前线程对该库复用的只读连接（惰性创建并完成一次迁移检查）。"""
+    cache = getattr(_READ_CONNECTIONS, "paths", None)
+    if cache is None:
+        cache = {}
+        _READ_CONNECTIONS.paths = cache
+    key = str(Path(path).resolve())
+    conn = cache.get(key)
+    if conn is None:
+        conn = connect(path)
+        # 读连接不开启写事务，WAL 模式下不会阻塞写者，也不会被写者阻塞。
+        conn.execute("PRAGMA query_only=ON")
+        cache[key] = conn
+    return conn
+
+
 @contextmanager
 def transaction(path=None, *, write=True):
+    if not write and path is not None and str(path) != ":memory:":
+        conn = _read_connection(path)
+        try:
+            # 复用连接不持有长事务；只读语句直接走自动提交，读到的都是已提交数据。
+            yield conn
+        except BaseException:
+            raise
+        return
     conn = connect(path)
     try:
         conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
